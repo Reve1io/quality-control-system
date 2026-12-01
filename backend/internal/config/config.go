@@ -14,6 +14,7 @@ type Config struct {
 	MinioAccessKey string
 	MinioSecretKey string
 	MinioUseSSL    string
+	MinioBucket    string
 	JWTSecret      string
 	IssuerSecret   string
 	ModelPath      string
@@ -30,6 +31,7 @@ func Load() Config {
 		MinioAccessKey: readStringEnv("MINIO_ACCESS_KEY", ""),
 		MinioSecretKey: readStringEnv("MINIO_SECRET_KEY", ""),
 		MinioUseSSL:    readStringEnv("MINIO_USE_SSL", "false"),
+		MinioBucket:    readStringEnv("MINIO_BUCKET", "quality-inspections"),
 		JWTSecret:      readStringEnv("JWT_SECRET", ""),
 		IssuerSecret:   readStringEnv("ISSUER_SECRET", ""),
 		ModelPath:      readStringEnv("MODEL_PATH", "/app/models/surface-defect-detector.pt"),

@@ -8,6 +8,39 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Inspection struct {
+	ID            pgtype.UUID        `json:"id"`
+	ProductType   string             `json:"product_type"`
+	ProductNumber string             `json:"product_number"`
+	Workshop      string             `json:"workshop"`
+	Operation     string             `json:"operation"`
+	Status        string             `json:"status"`
+	CreatedBy     pgtype.UUID        `json:"created_by"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}
+
+type InspectionImage struct {
+	ID           pgtype.UUID        `json:"id"`
+	InspectionID pgtype.UUID        `json:"inspection_id"`
+	ObjectKey    string             `json:"object_key"`
+	MimeType     string             `json:"mime_type"`
+	Width        pgtype.Int4        `json:"width"`
+	Height       pgtype.Int4        `json:"height"`
+	SizeBytes    pgtype.Int8        `json:"size_bytes"`
+	Checksum     pgtype.Text        `json:"checksum"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
+type OutboxEvent struct {
+	ID          pgtype.UUID        `json:"id"`
+	ImageID     pgtype.UUID        `json:"image_id"`
+	EventType   string             `json:"event_type"`
+	Body        []byte             `json:"body"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	PublishedAt pgtype.Timestamptz `json:"published_at"`
+}
+
 type Role struct {
 	ID   int32  `json:"id"`
 	Code string `json:"code"`

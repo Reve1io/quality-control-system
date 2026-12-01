@@ -29,7 +29,7 @@ services:
       - natsdata:/data
 
   minio:
-    image: minio/minio:RELEASE.2024-01-11T05-49-41Z
+    image: local/minio:release-2025-10-15
     container_name: s3_minio
     ports:
       - "9000:9000" # API порт
@@ -62,6 +62,28 @@ services:
     depends_on:
       postgres:
         condition: service_healthy # Ждет, пока БД будет полностью готова принимать соединения
+      nats:
+        condition: service_started
+      minio:
+        condition: service_started
+
+  cv-worker:
+    build:
+      context: ./cv-worker
+      dockerfile: Dockerfile
+    container_name: quality_control_cv_worker
+    environment:
+      - NATS_URL=nats://nats:4222
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=minioadmin
+      - MINIO_SECRET_KEY=minioadminpassword
+      - MINIO_BUCKET=quality-inspections
+      - MODEL_PATH=/app/models/surface-defect-detector.pt
+      - CV_INPUT_SUBJECT=inspection.photo_uploaded.v1
+      - CV_OUTPUT_SUBJECT=inspection.analysis_completed.v1
+    volumes:
+      - ./cv-worker/models:/app/models:ro
+    depends_on:
       nats:
         condition: service_started
       minio:

@@ -1,0 +1,12 @@
+.python-runtime/
+.torch-cache/
+datasets/raw/
+datasets/processed/
+datasets/train/
+datasets/validation/
+datasets/test/
+cv-worker/models/*.pt
+cv-worker/models/*.json
+artifacts/
+__pycache__/
+*.pyc

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["event_id", "event_type", "aggregate_id", "occurred_at", "payload"],
+  "properties": {
+    "event_id": {"type": "string", "format": "uuid"},
+    "event_type": {"const": "inspection.photo_uploaded.v1"},
+    "aggregate_id": {"type": "string", "format": "uuid"},
+    "correlation_id": {"type": "string", "format": "uuid"},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "payload": {
+      "type": "object",
+      "required": ["inspection_id", "image_id", "object_key"],
+      "properties": {
+        "inspection_id": {"type": "string", "format": "uuid"},
+        "image_id": {"type": "string", "format": "uuid"},
+        "object_key": {"type": "string", "minLength": 1},
+        "product_type": {"type": "string"},
+        "operation": {"type": "string"}
+      }
+    }
+  }
+}

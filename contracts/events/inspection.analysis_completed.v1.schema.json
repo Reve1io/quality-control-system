@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["event_id", "event_type", "aggregate_id", "occurred_at", "payload"],
+  "properties": {
+    "event_id": {"type": "string", "format": "uuid"},
+    "event_type": {"const": "inspection.analysis_completed.v1"},
+    "aggregate_id": {"type": "string", "format": "uuid"},
+    "correlation_id": {"type": "string", "format": "uuid"},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "payload": {
+      "type": "object",
+      "required": ["inspection_id", "image_id", "model_name", "model_version", "has_visible_defect", "detections"],
+      "properties": {
+        "inspection_id": {"type": "string", "format": "uuid"},
+        "image_id": {"type": "string", "format": "uuid"},
+        "model_name": {"type": "string"},
+        "model_version": {"type": "string"},
+        "has_visible_defect": {"type": "boolean"},
+        "overall_score": {"type": "number", "minimum": 0, "maximum": 1},
+        "annotated_object_key": {"type": "string"},
+        "detections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["category", "score", "bbox", "area_ratio"],
+            "properties": {
+              "category": {"enum": ["scratch", "dent"]},
+              "score": {"type": "number", "minimum": 0, "maximum": 1},
+              "bbox": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+              "area_ratio": {"type": "number", "minimum": 0, "maximum": 1}
+            }
+          }
+        }
+      }
+    }
+  }
+}

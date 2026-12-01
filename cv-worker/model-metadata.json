@@ -1,0 +1,13 @@
+{
+  "model_name": "surface-defect-detector",
+  "model_version": "0.1.0",
+  "architecture": "torchvision.fasterrcnn_mobilenet_v3_large_320_fpn",
+  "classes": ["background", "scratch", "dent"],
+  "score_threshold": 0.5,
+  "checkpoint": "models/surface-defect-detector.pt",
+  "checkpoint_sha256": "6F0955E60A486D269BF602186BA50400E7425ECE043848817DB2E4B31E217BD6",
+  "dataset": "SYNOSIS Real + SynthPreprocess_CNR0_05",
+  "dataset_license": "MIT",
+  "training_device": "cpu",
+  "notes": "MVP smoke checkpoint; retrain with full budget and validate on independent TKZ imagery before production use."
+}

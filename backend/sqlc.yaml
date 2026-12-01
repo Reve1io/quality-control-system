@@ -5,6 +5,9 @@ sql:
     schema:
       - "migrations/000001_create_roles.up.sql"
       - "migrations/000002_create_users.up.sql"
+      - "migrations/000003_create_inspections.up.sql"
+      - "migrations/000004_create_inspection_images.up.sql"
+      - "migrations/000005_create_outbox_events.up.sql"
     queries: "queries"
     gen:
       go:

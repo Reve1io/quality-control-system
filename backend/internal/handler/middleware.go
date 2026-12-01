@@ -5,30 +5,53 @@ import (
 	"strings"
 
 	"github.com/Reve1io/quality-control-system/internal/auth"
+	"github.com/Reve1io/quality-control-system/internal/config"
 )
 
-func (h Handler) RequiredAuth(next http.Handler) http.Handler {
+func RequiredAuth(cfg config.Config, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		headerToken := strings.Fields(request.Header.Get("Authorization"))
+		if len(headerToken) != 2 {
+			WriteJSON(response, "error", "required header 'Authorization' is missing", http.StatusUnauthorized)
+			return
+		}
+
 		token := headerToken[1]
 		schema := headerToken[0]
 
-		if token == "" || schema == "" {
-			writeJSON(response, "error", "required header 'Authorization' is missing", http.StatusUnauthorized)
-			return
-		}
-
 		if !strings.EqualFold(schema, "bearer") {
-			writeJSON(response, "error", "token does not contain the Bearer scheme", http.StatusUnauthorized)
+			WriteJSON(response, "error", "token does not contain the Bearer scheme", http.StatusUnauthorized)
 			return
 		}
 
-		_, err := auth.ParseToken([]byte(h.cfg.JWTSecret), token, h.cfg.IssuerSecret)
+		claims, err := auth.ParseToken([]byte(cfg.JWTSecret), token, cfg.IssuerSecret)
 		if err != nil {
-			writeJSON(response, "error", "token invalid", http.StatusUnauthorized)
+			WriteJSON(response, "error", "token invalid", http.StatusUnauthorized)
 			return
 		}
 
-		next.ServeHTTP(response, request)
+		ctx := auth.WithValue(request.Context(), *claims)
+
+		next.ServeHTTP(response, request.WithContext(ctx))
+	})
+}
+
+func RequiredRole(next http.Handler, roles []string) http.Handler {
+	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		ctx := request.Context()
+
+		claims, ok := auth.ClaimsFromContext(ctx)
+		if !ok {
+			WriteJSON(response, "error", "token claims is empty", http.StatusUnauthorized)
+			return
+		}
+
+		for _, role := range roles {
+			if claims.Role == role {
+				next.ServeHTTP(response, request)
+				return
+			}
+		}
+		WriteJSON(response, "error", "insufficient permissions", http.StatusForbidden)
 	})
 }

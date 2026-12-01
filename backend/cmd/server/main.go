@@ -8,8 +8,10 @@ import (
 
 	"github.com/Reve1io/quality-control-system/internal/config"
 	"github.com/Reve1io/quality-control-system/internal/handler"
+	"github.com/Reve1io/quality-control-system/internal/publisher"
 	repository "github.com/Reve1io/quality-control-system/internal/repository"
 	"github.com/Reve1io/quality-control-system/internal/service"
+	"github.com/Reve1io/quality-control-system/internal/storage"
 )
 
 func main() {
@@ -22,7 +24,30 @@ func main() {
 	}
 	defer repository.Close()
 
-	service := service.NewService(repository, cfg)
+	minio, err := storage.NewMinioClient(cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	checkCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	minioExist, errMinioExist := minio.BucketExists(checkCtx, cfg.MinioBucket)
+	if errMinioExist != nil {
+		log.Fatal(errMinioExist)
+	} else if !minioExist {
+		log.Printf("bucket %s not found\n", cfg.MinioBucket)
+	} else {
+		log.Printf("we already own %s\n", cfg.MinioBucket)
+	}
+
+	err = publisher.CreateStream(cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	storage := storage.StorageMinio{Client: minio}
+	service := service.NewService(repository, cfg, &storage, &storage)
 
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
