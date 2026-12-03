@@ -97,7 +97,7 @@ func (h *Handler) login(response http.ResponseWriter, request *http.Request) {
 		switch {
 		case errors.Is(err, service.ErrInvalidValue):
 			WriteJSON(response, "error", err.Error(), http.StatusUnauthorized)
-		case errors.Is(err, service.ErrUserNotFound):
+		case errors.Is(err, repository.ErrUserNotFound):
 			WriteJSON(response, "error", err.Error(), http.StatusUnauthorized)
 		case errors.Is(err, service.ErrGenerateToken):
 			WriteJSON(response, "error", err.Error(), http.StatusInternalServerError)

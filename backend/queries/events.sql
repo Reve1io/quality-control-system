@@ -17,3 +17,9 @@ LIMIT $1;
 UPDATE outbox_events 
 SET published_at = now()
 WHERE id = $1 AND published_at IS NULL;
+
+-- name: RegisterInboxEvent :execrows
+
+INSERT INTO inbox_events (event_id, event_type)
+VALUES ($1,$2)
+ON CONFLICT (event_id) DO NOTHING;

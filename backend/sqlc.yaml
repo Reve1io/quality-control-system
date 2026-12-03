@@ -8,6 +8,9 @@ sql:
       - "migrations/000003_create_inspections.up.sql"
       - "migrations/000004_create_inspection_images.up.sql"
       - "migrations/000005_create_outbox_events.up.sql"
+      - "migrations/000006_create_analysis_results.up.sql"
+      - "migrations/000007_create_defect_detections.up.sql"
+      - "migrations/000008_create_inbox_events.up.sql"
     queries: "queries"
     gen:
       go:

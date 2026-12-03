@@ -8,6 +8,39 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AnalysisResult struct {
+	ID                 pgtype.UUID        `json:"id"`
+	InspectionID       pgtype.UUID        `json:"inspection_id"`
+	ImageID            pgtype.UUID        `json:"image_id"`
+	ModelName          string             `json:"model_name"`
+	ModelVersion       string             `json:"model_version"`
+	Status             string             `json:"status"`
+	HasVisibleDefect   bool               `json:"has_visible_defect"`
+	OverallScore       pgtype.Float8      `json:"overall_score"`
+	AnnotatedObjectKey pgtype.Text        `json:"annotated_object_key"`
+	ErrorMessage       pgtype.Text        `json:"error_message"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+	CompletedAt        pgtype.Timestamptz `json:"completed_at"`
+}
+
+type DefectDetection struct {
+	ID               pgtype.UUID `json:"id"`
+	AnalysisResultID pgtype.UUID `json:"analysis_result_id"`
+	Category         string      `json:"category"`
+	Score            float64     `json:"score"`
+	AreaRatio        float64     `json:"area_ratio"`
+	XMin             float64     `json:"x_min"`
+	YMin             float64     `json:"y_min"`
+	XMax             float64     `json:"x_max"`
+	YMax             float64     `json:"y_max"`
+}
+
+type InboxEvent struct {
+	EventID     pgtype.UUID        `json:"event_id"`
+	EventType   string             `json:"event_type"`
+	ProcessedAt pgtype.Timestamptz `json:"processed_at"`
+}
+
 type Inspection struct {
 	ID            pgtype.UUID        `json:"id"`
 	ProductType   string             `json:"product_type"`

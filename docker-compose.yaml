@@ -49,6 +49,8 @@ services:
     ports:
       - "8080:8080"
     environment:
+      - JWT_SECRET=${JWT_SECRET}
+      - ISSUER_SECRET=${ISSUER_SECRET}
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_USER=user

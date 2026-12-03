@@ -81,3 +81,23 @@ func (q *Queries) MarkOutboxEventPublished(ctx context.Context, id pgtype.UUID) 
 	_, err := q.db.Exec(ctx, markOutboxEventPublished, id)
 	return err
 }
+
+const registerInboxEvent = `-- name: RegisterInboxEvent :execrows
+
+INSERT INTO inbox_events (event_id, event_type)
+VALUES ($1,$2)
+ON CONFLICT (event_id) DO NOTHING
+`
+
+type RegisterInboxEventParams struct {
+	EventID   pgtype.UUID `json:"event_id"`
+	EventType string      `json:"event_type"`
+}
+
+func (q *Queries) RegisterInboxEvent(ctx context.Context, arg RegisterInboxEventParams) (int64, error) {
+	result, err := q.db.Exec(ctx, registerInboxEvent, arg.EventID, arg.EventType)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

@@ -84,3 +84,29 @@ type OutboxMessage struct {
 	EventType string `json:"event_type"`
 	Body      []byte `json:"body"`
 }
+
+type AnalysisCompletedEvent struct {
+	EventID     string                   `json:"event_id"`
+	EventType   string                   `json:"event_type"`
+	AggregateID string                   `json:"aggregate_id"`
+	OccurredAt  time.Time                `json:"occurred_at"`
+	Payload     AnalysisCompletedPayload `json:"payload"`
+}
+
+type AnalysisCompletedPayload struct {
+	InspectionID       string              `json:"inspection_id"`
+	ImageID            string              `json:"image_id"`
+	ModelName          string              `json:"model_name"`
+	ModelVersion       string              `json:"model_version"`
+	HasVisibleDefect   bool                `json:"has_visible_defect"`
+	Detections         []AnalysisDetection `json:"detections"`
+	OverallScore       *float64            `json:"overall_score"`
+	AnnotatedObjectKey *string             `json:"annotated_object_key"`
+}
+
+type AnalysisDetection struct {
+	Category  string    `json:"category"`
+	Score     float64   `json:"score"`
+	Bbox      []float64 `json:"bbox"`
+	AreaRatio float64   `json:"area_ratio"`
+}

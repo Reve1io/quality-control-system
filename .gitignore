@@ -10,3 +10,5 @@ cv-worker/models/*.json
 artifacts/
 __pycache__/
 *.pyc
+credentials
+.env

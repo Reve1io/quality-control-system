@@ -16,25 +16,29 @@ import (
 )
 
 var (
-	ErrConnectionWithDB         = errors.New("failed connection with database")
-	ErrPingToDB                 = errors.New("failed ping to database")
-	ErrGetAtDB                  = errors.New("failed getting data at database")
-	ErrUserNotFound             = errors.New("user not found")
-	ErrInspectionNotFound       = errors.New("inspection not found")
-	ErrInspectionsNotFound      = errors.New("inspections not found")
-	ErrImageNotFound            = errors.New("image not found")
-	ErrIDIsEmpty                = errors.New("inspection ID is empty")
-	ErrInvalidInspectionID      = errors.New("invalid inspection ID")
-	ErrInvalidLimitValue        = errors.New("the limit cannot be less than or equal to zero")
-	ErrInvalidOffsetValue       = errors.New("the offset cannot be less than to zero")
-	ErrObjectKeyIsEmpty         = errors.New("object key is empty")
-	ErrMimeTypeIsEmpty          = errors.New("mime type is empty")
-	ErrInvalidImageID           = errors.New("invalid image ID")
-	ErrInvalidEventID           = errors.New("invalid event ID")
-	ErrInvalidEventType         = errors.New("invalid event type")
-	ErrEncodingBodyEvent        = errors.New("failed encoding body event")
-	ErrCreatePhotoUploadedEvent = errors.New("failed create photo uploaded event")
-	ErrListEventsIsEmpty        = errors.New("list events is empty")
+	ErrConnectionWithDB             = errors.New("failed connection with database")
+	ErrPingToDB                     = errors.New("failed ping to database")
+	ErrGetAtDB                      = errors.New("failed getting data at database")
+	ErrUserNotFound                 = errors.New("user not found")
+	ErrInspectionNotFound           = errors.New("inspection not found")
+	ErrInspectionsNotFound          = errors.New("inspections not found")
+	ErrImageNotFound                = errors.New("image not found")
+	ErrIDIsEmpty                    = errors.New("inspection ID is empty")
+	ErrInvalidInspectionID          = errors.New("invalid inspection ID")
+	ErrInvalidLimitValue            = errors.New("the limit cannot be less than or equal to zero")
+	ErrInvalidOffsetValue           = errors.New("the offset cannot be less than to zero")
+	ErrObjectKeyIsEmpty             = errors.New("object key is empty")
+	ErrMimeTypeIsEmpty              = errors.New("mime type is empty")
+	ErrInvalidImageID               = errors.New("invalid image ID")
+	ErrInvalidEventID               = errors.New("invalid event ID")
+	ErrInvalidEventType             = errors.New("invalid event type")
+	ErrEncodingBodyEvent            = errors.New("failed encoding body event")
+	ErrCreatePhotoUploadedEvent     = errors.New("failed create photo uploaded event")
+	ErrIncorrectNumberPoints        = errors.New("incorrect number of points")
+	ErrCreateTransaction            = errors.New("failed to create a transaction")
+	ErrEventsNotFound               = errors.New("events not found")
+	ErrImageDoesNotBelongInspection = errors.New("the image does not belong to this inspection.")
+	ErrCreateDefectDetection        = errors.New("failed create defect detection")
 )
 
 type UserRepository interface {
@@ -49,6 +53,11 @@ type InspectionRepository interface {
 	CreatePresign(ctx context.Context, id, objectID, mimeType string) (string, error)
 	GetInspectionImageByID(ctx context.Context, inspectionID, imageID string) (string, error)
 	CreatePhotoUploadedEvent(ctx context.Context, event model.PhotoUploadedEvent) error
+}
+
+type PublisherRepository interface {
+	ListPendingOutboxEvents(ctx context.Context, limit int32) ([]model.OutboxMessage, error)
+	MarkOutboxEventPublished(ctx context.Context, eventID string) error
 }
 
 type PostgresRepository struct {
@@ -363,9 +372,6 @@ func (p *PostgresRepository) ListPendingOutboxEvents(ctx context.Context, limit 
 
 	rowListEvents, err := p.queries.ListPendingOutboxEvents(ctx, limit)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return listEvents, ErrListEventsIsEmpty
-		}
 		log.Printf("failed getting list events with error = %v", err)
 		return listEvents, ErrConnectionWithDB
 	}
@@ -398,6 +404,129 @@ func (p *PostgresRepository) MarkOutboxEventPublished(ctx context.Context, event
 	if err != nil {
 		return err
 	}
+
+	return nil
+}
+
+func (p *PostgresRepository) SaveAnalysisComplete(ctx context.Context, event model.AnalysisCompletedEvent) error {
+	var eventID, inspectionID, imageID pgtype.UUID
+
+	err := eventID.Scan(event.EventID)
+	if err != nil {
+		return ErrInvalidEventID
+	}
+
+	err = inspectionID.Scan(event.Payload.InspectionID)
+	if err != nil {
+		return ErrInvalidInspectionID
+	}
+
+	err = imageID.Scan(event.Payload.ImageID)
+	if err != nil {
+		return ErrInvalidImageID
+	}
+
+	for _, defection := range event.Payload.Detections {
+		if len(defection.Bbox) != 4 {
+			return ErrIncorrectNumberPoints
+		}
+	}
+
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return ErrCreateTransaction
+	}
+	defer tx.Rollback(ctx)
+
+	qtx := p.queries.WithTx(tx)
+
+	args := db.RegisterInboxEventParams{
+		EventID:   eventID,
+		EventType: event.EventType,
+	}
+
+	countEvents, err := qtx.RegisterInboxEvent(ctx, args)
+	if err != nil {
+		return ErrEventsNotFound
+	}
+
+	switch {
+	case countEvents == 1:
+		params := db.GetInspectionImageByIDParams{
+			InspectionID: inspectionID,
+			ID:           imageID,
+		}
+
+		image, err := qtx.GetInspectionImageByID(ctx, params)
+		if err != nil {
+			return err
+		}
+
+		if image.ObjectKey == "" {
+			return ErrImageDoesNotBelongInspection
+		}
+	case countEvents == 0:
+		return nil
+	}
+
+	params := db.CreateAnalysisResultParams{}
+
+	if event.Payload.OverallScore == nil {
+		params = db.CreateAnalysisResultParams{
+			InspectionID:       inspectionID,
+			ImageID:            imageID,
+			ModelName:          event.Payload.ModelName,
+			ModelVersion:       event.Payload.ModelVersion,
+			HasVisibleDefect:   event.Payload.HasVisibleDefect,
+			OverallScore:       pgtype.Float8{Valid: false},
+			AnnotatedObjectKey: pgtype.Text{String: *event.Payload.AnnotatedObjectKey},
+			CompletedAt:        pgtype.Timestamptz{Time: event.OccurredAt},
+		}
+	}
+
+	if event.Payload.AnnotatedObjectKey == nil {
+		params = db.CreateAnalysisResultParams{
+			InspectionID:       inspectionID,
+			ImageID:            imageID,
+			ModelName:          event.Payload.ModelName,
+			ModelVersion:       event.Payload.ModelVersion,
+			HasVisibleDefect:   event.Payload.HasVisibleDefect,
+			OverallScore:       pgtype.Float8{Float64: *event.Payload.OverallScore},
+			AnnotatedObjectKey: pgtype.Text{Valid: false},
+			CompletedAt:        pgtype.Timestamptz{Time: event.OccurredAt},
+		}
+	}
+
+	params = db.CreateAnalysisResultParams{
+		InspectionID:       inspectionID,
+		ImageID:            imageID,
+		ModelName:          event.Payload.ModelName,
+		ModelVersion:       event.Payload.ModelVersion,
+		HasVisibleDefect:   event.Payload.HasVisibleDefect,
+		OverallScore:       pgtype.Float8{Float64: *event.Payload.OverallScore},
+		AnnotatedObjectKey: pgtype.Text{String: *event.Payload.AnnotatedObjectKey},
+		CompletedAt:        pgtype.Timestamptz{Time: event.OccurredAt},
+	}
+
+	analysisID, err := qtx.CreateAnalysisResult(ctx, params)
+
+	argsDefections := db.CreateDefectDetectionParams{
+		AnalysisResultID: analysisID,
+		Category:         "",
+		Score:            0.0,
+		AreaRatio:        0.0,
+		XMin:             0.0,
+		XMax:             0.0,
+		YMin:             0.0,
+		YMax:             0.0,
+	}
+
+	err = qtx.CreateDefectDetection(ctx, argsDefections)
+	if err != nil {
+		return ErrCreateDefectDetection
+	}
+
+	tx.Commit(ctx)
 
 	return nil
 }

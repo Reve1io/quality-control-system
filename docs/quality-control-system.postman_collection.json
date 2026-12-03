@@ -1,0 +1,437 @@
+{
+  "info": {
+    "name": "Quality Control System — Go API",
+    "schema": "https://schema.postman.com/json/collection/v2.1.0/collection.json",
+    "description": "Запросы к текущим маршрутам Go API и загрузка JPEG/PNG в MinIO по подписанной ссылке.\n\nВ Variables укажи локальные значения `username` и `password`. Для работы с проверками нужна существующая активная учётная запись с ролью `controller`. `base_url` по умолчанию — `http://127.0.0.1:8080`.\n\nОсновной сценарий: Логин → Создать проверку → Получить ссылку → Загрузить файл → Подтвердить загрузку. JWT, `inspection_id`, `image_id` и `upload_url` сохраняются автоматически после успешных ответов.\n\nПеред `presign` укажи MIME и размер выбранного файла в байтах. Для PUT выбери тот же файл в Body → binary. Отправляй подписанную ссылку целиком. Если она содержит `minio:9000`, Postman должен иметь доступ к этому хосту, либо Go API должен подписывать адрес MinIO, доступный Postman.\n\nДля повторного подтверждения отправь `complete` ещё раз с теми же ID. Проверку одной строки в outbox выполняют отдельно в PostgreSQL."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8080",
+      "type": "string",
+      "description": "URL Go API без завершающего слеша."
+    },
+    {
+      "key": "username",
+      "value": "",
+      "type": "string",
+      "description": "Логин существующего контролёра. Укажи локальное значение."
+    },
+    {
+      "key": "password",
+      "value": "",
+      "type": "string",
+      "description": "Пароль учётной записи. Укажи локальное значение."
+    },
+    {
+      "key": "access_token",
+      "value": "",
+      "type": "string",
+      "description": "JWT из успешного ответа на логин."
+    },
+    {
+      "key": "inspection_id",
+      "value": "",
+      "type": "string",
+      "description": "ID из ответа на создание проверки. Можно указать существующий UUID вручную."
+    },
+    {
+      "key": "image_id",
+      "value": "",
+      "type": "string",
+      "description": "ID записи изображения из ответа presign."
+    },
+    {
+      "key": "upload_url",
+      "value": "",
+      "type": "string",
+      "description": "Подписанная ссылка из ответа presign. Действует ограниченное время."
+    },
+    {
+      "key": "image_mime_type",
+      "value": "image/jpeg",
+      "type": "string",
+      "description": "Укажи image/jpeg или image/png по фактическому файлу."
+    },
+    {
+      "key": "image_size_bytes",
+      "value": "250000",
+      "type": "string",
+      "description": "Заменить пример на размер файла в байтах (от 1 до 10 000 000)."
+    }
+  ],
+  "item": [
+    {
+      "name": "01 — Состояние API",
+      "item": [
+        {
+          "name": "Liveness",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/health/live",
+            "description": "Проверка, что HTTP-сервер отвечает."
+          },
+          "response": []
+        },
+        {
+          "name": "Readiness",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/health/ready",
+            "description": "Проверка доступности PostgreSQL через Go API. При недоступной БД ожидается 503."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 — Авторизация",
+      "item": [
+        {
+          "name": "Логин",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('login_body', JSON.stringify({",
+                  "    username: pm.variables.get('username') || '',",
+                  "    password: pm.variables.get('password') || ''",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test('JWT сохранён', function () {",
+                  "        const token = pm.response.json().success;",
+                  "        pm.expect(token).to.be.a('string').and.not.empty;",
+                  "        pm.collectionVariables.set('access_token', token);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{login_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/login",
+            "description": "Использует username и password из Variables. Сохраняет JWT из поля success в access_token. В текущем Go API маршрут — /api/v1/login."
+          },
+          "response": []
+        },
+        {
+          "name": "Мой профиль",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/me",
+            "description": "Возвращает ID, имя пользователя и роль. Токен берётся из настроек коллекции."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 — Визуальные проверки",
+      "item": [
+        {
+          "name": "Создать проверку",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "if (pm.response.code === 201) {",
+                  "    pm.test('ID проверки сохранён', function () {",
+                  "        const id = pm.response.json().id_inspection;",
+                  "        pm.expect(id).to.be.a('string').and.not.empty;",
+                  "        pm.collectionVariables.set('inspection_id', id);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_type\": \"Pipe\",\n  \"product_number\": \"DEMO-{{$timestamp}}\",\n  \"workshop\": \"Цех №1\",\n  \"operation\": \"turning\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/inspections",
+            "description": "Создаёт проверку и сохраняет id_inspection в переменную inspection_id."
+          },
+          "response": []
+        },
+        {
+          "name": "Список проверок",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/inspections?limit=20&offset=0",
+            "description": "Параметры limit и offset обязательны. limit должен быть больше нуля, offset — неотрицательным."
+          },
+          "response": []
+        },
+        {
+          "name": "Получить проверку по ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/inspections/{{inspection_id}}",
+            "description": "Использует inspection_id из создания проверки или из Variables."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04 — Загрузка фото",
+      "item": [
+        {
+          "name": "1. Получить ссылку на загрузку (presign)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test('ID изображения и ссылка сохранены', function () {",
+                  "        const result = pm.response.json();",
+                  "        pm.expect(result.image_id).to.be.a('string').and.not.empty;",
+                  "        pm.expect(result.upload_url).to.be.a('string').and.not.empty;",
+                  "        pm.collectionVariables.set('image_id', result.image_id);",
+                  "        pm.collectionVariables.set('upload_url', result.upload_url);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mime_type\": \"{{image_mime_type}}\",\n  \"size_bytes\": {{image_size_bytes}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/api/v1/inspections/{{inspection_id}}/images/presign",
+            "description": "Укажи image_mime_type и image_size_bytes по выбранному файлу. Сохраняет image_id и upload_url из ответа."
+          },
+          "response": []
+        },
+        {
+          "name": "2. Загрузить файл напрямую в MinIO",
+          "protocolProfileBehavior": {
+            "disableUrlEncoding": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "{{image_mime_type}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": null
+              }
+            },
+            "url": "{{upload_url}}",
+            "description": "В Body → binary выбери тот же JPEG или PNG. Запрос отправляет байты файла по подписанной ссылке без JWT. При истёкшей ссылке снова выполни presign."
+          },
+          "response": []
+        },
+        {
+          "name": "3. Подтвердить загрузку (complete)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});",
+                  "if (pm.response.code === 204) {",
+                  "    pm.test('Пустое тело ответа', function () {",
+                  "        pm.expect(pm.response.text()).to.equal('');",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/inspections/{{inspection_id}}/images/{{image_id}}/complete",
+            "description": "Проверяет наличие файла в MinIO и сохраняет событие в outbox. Если файл ещё не загружен, API отвечает 409. Успешный ответ 204 без тела."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

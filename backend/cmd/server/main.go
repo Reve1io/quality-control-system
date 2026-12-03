@@ -41,13 +41,25 @@ func main() {
 		log.Printf("we already own %s\n", cfg.MinioBucket)
 	}
 
-	err = publisher.CreateStream(cfg)
+	nc, js, err := publisher.CreateStream(ctx, cfg)
 	if err != nil {
 		log.Fatal(err)
 	}
+	defer nc.Close()
 
 	storage := storage.StorageMinio{Client: minio}
 	service := service.NewService(repository, cfg, &storage, &storage)
+
+	pub := publisher.Publisher{
+		Outbox:    repository,
+		JetStream: js,
+	}
+
+	go func() {
+		if err := pub.Run(ctx, 2*time.Second, 10); err != nil {
+			log.Printf("publisher stopped with error = %v", err)
+		}
+	}()
 
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
